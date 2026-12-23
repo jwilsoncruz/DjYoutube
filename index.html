@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15171c">
+<title>MixDeck DJ</title>
+<style>
+:root{--bg:#15171c;--panel:#22252d;--line:#3a3f4b;--txt:#f2efe8;--mut:#a3a8b5;--a:#ffb020;--b:#35d0e0}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--txt);font:15px system-ui,sans-serif;max-width:520px;margin:auto;padding:env(safe-area-inset-top) 10px calc(20px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 2px}
+h1{font-size:20px;font-stretch:condensed;font-weight:800}
+small{color:var(--mut)}
+button,input{font:inherit;color:var(--txt);border-radius:10px;border:1px solid var(--line);background:linear-gradient(#323642,#262a33);min-height:44px;padding:0 12px}
+button{font-weight:700;box-shadow:0 3px 0 #0c0d10}
+button:active{transform:translateY(2px);box-shadow:none}
+.row{display:flex;gap:8px;align-items:center}
+.row>.g{flex:1;min-width:0}
+.deck,.mix,.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;margin-bottom:10px}
+.deck{--c:var(--a)}.deck.B{--c:var(--b)}
+.deck.on{border-color:var(--c);box-shadow:0 0 18px -6px var(--c)}
+.screen{height:202px;background:#000;border-radius:10px;overflow:hidden;margin:8px 0}
+.screen iframe{width:100%;height:100%;border:0}
+.disc{width:44px;height:44px;flex:none;border-radius:50%;background:radial-gradient(circle,var(--c) 0 22%,#000 24% 34%,transparent 35%),repeating-radial-gradient(circle,#0a0a0c 0 2px,#2c2f37 3px);border:2px solid var(--c)}
+.play .disc{animation:spin 1.8s linear infinite;background-image:conic-gradient(transparent,#fff5,transparent 25%),radial-gradient(circle,var(--c) 0 25%,#08080a 27%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+input[type=range]{-webkit-appearance:none;width:100%;background:none;border:0;padding:0;min-height:36px;accent-color:var(--c,var(--a))}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:#0c0d10}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:30px;margin-top:-11px;border-radius:6px;background:linear-gradient(90deg,#ddd 45%,var(--c,#fff) 45% 55%,#ddd 55%)}
+#x::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--a),#0c0d10,var(--b))}
+#x::-webkit-slider-thumb{width:44px}
+#go{width:100%;min-height:58px;font-size:18px;background:linear-gradient(90deg,var(--a),var(--b));color:#111;border:0;margin:8px 0}
+.meter{height:6px;border-radius:6px;background:#0c0d10;overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;width:0;background:var(--c);transition:width .1s}
+#queue li{display:flex;gap:8px;align-items:center;margin-top:8px;list-style:none}
+#queue img{width:64px;border-radius:6px}
+#queue span{flex:1;color:var(--mut);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#toast{position:fixed;left:12px;right:12px;bottom:16px;max-width:496px;margin:auto;background:#f2efe8;color:#111;padding:12px;border-radius:12px;display:none;z-index:9}
+dialog{margin:auto;width:90%;max-width:420px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:16px;padding:18px;line-height:1.5}
+dialog ol{margin:10px 0 14px 18px}
+label{color:var(--mut);display:flex;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<header><div><h1>MixDeck DJ</h1><small>Versión 1.1</small></div><button id="help">Guía rápida</button></header>
+
+<div class="box" id="warn" hidden><b>Falta publicar la app.</b> Abierta como archivo, YouTube la bloquea (error 153). Súbela a GitHub Pages y abre el enlace que empieza con https.</div>
+
+<div class="box">
+  <div class="row"><input id="url" class="g" placeholder="Pega el enlace de YouTube" inputmode="url"><button id="paste">Pegar</button></div>
+  <div class="row" style="margin-top:8px"><button class="g" id="add">Añadir a la mezcla</button><button id="search">Buscar en YouTube</button></div>
+</div>
+
+<div id="deckA"></div>
+
+<div class="mix">
+  <div class="row" style="justify-content:space-between"><b style="color:var(--a)">A</b><small>Mezclador</small><b style="color:var(--b)">B</b></div>
+  <input type="range" id="x" min="0" max="1000" value="0" aria-label="Crossfader">
+  <button id="go">Fundir al otro deck</button>
+  <div class="row"><small>Fundido</small><input type="range" id="fade" class="g" min="2" max="20" value="8"><b id="fv">8 s</b></div>
+  <div class="row"><small>Volumen</small><input type="range" id="master" class="g" min="0" max="100" value="100"></div>
+  <label><input type="checkbox" id="now"> Fundir apenas añada un video</label>
+  <label><input type="checkbox" id="auto" checked> Mezcla automática al final de cada tema</label>
+</div>
+
+<div id="deckB"></div>
+
+<div class="box"><b>Lista de espera</b><ul id="queue"></ul></div>
+<small style="display:block;text-align:center">Wilson Cruz, Jefe Marketing &amp; Diseño Web</small>
+
+<dialog id="guide">
+  <b>Guía de inicio rápido</b>
+  <ol>
+    <li>En YouTube, toca Compartir y Copiar enlace.</li>
+    <li>Aquí toca Pegar y luego Añadir a la mezcla.</li>
+    <li>Toca ▶ en el deck A.</li>
+    <li>Añade otro video: se prepara en el deck B.</li>
+    <li>Toca Fundir al otro deck.</li>
+    <li>Mantén la pantalla encendida y Brave al frente.</li>
+  </ol>
+  <form method="dialog"><button style="width:100%">Entendido</button></form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const D=['A','B'].map((n,i)=>{
+  const el=$('deck'+n);el.className='deck '+n;
+  el.innerHTML=`<div class="row"><div class="disc"></div><div class="g"><div class="t">Deck ${n} vacío</div><small class="time">0:00 / 0:00</small><div class="meter"><i></i></div></div></div>
+  <div class="screen"><div id="yt${n}"></div></div>
+  <input type="range" class="seek" min="0" max="1000" value="0" aria-label="Posición ${n}">
+  <div class="row"><button class="pp">▶</button><button class="cue" aria-label="Volver al inicio">⏮</button><small>Vol</small><input type="range" class="vol g" max="100" value="100" aria-label="Volumen ${n}"></div>`;
+  return {i,n,el,q:s=>el.querySelector(s),p:null,ready:false,id:null,fresh:false};
+});
+let x=0,timer=null,pending=null;
+let queue=[];try{queue=JSON.parse(localStorage.mixq||'[]')}catch(e){}
+
+let toastT;
+function toast(m){$('toast').textContent=m;$('toast').style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.display='none',4000)}
+const playing=d=>d.ready&&d.p.getPlayerState()===1;
+const active=()=>x<.5?0:1;
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+function apply(){
+  D.forEach(d=>{
+    const g=d.i?Math.sin(x*Math.PI/2):Math.cos(x*Math.PI/2);
+    d.out=g*d.q('.vol').value*$('master').value/100;
+    if(d.ready)d.p.setVolume(Math.round(d.out));
+    d.el.classList.toggle('on',active()===d.i);
+  });
+  $('x').value=x*1000;
+}
+function stopFade(){clearInterval(timer);timer=null}
+function fadeTo(i){
+  stopFade();
+  const from=x,t0=Date.now(),ms=$('fade').value*1000;
+  timer=setInterval(()=>{
+    const k=Math.min(1,(Date.now()-t0)/ms);
+    x=from+(i-from)*k;apply();
+    if(k===1){stopFade();D[1-i].ready&&D[1-i].p.pauseVideo()}
+  },50);
+}
+function load(d,id,play){
+  d.id=id;d.fresh=true;
+  d.q('.t').textContent='Cargando…';
+  play?d.p.loadVideoById(id):d.p.cueVideoById(id);
+  apply();
+}
+function save(){
+  try{localStorage.mixq=JSON.stringify(queue)}catch(e){}
+  $('queue').innerHTML=queue.length?'':'<li><span>Vacía. Añade videos para encadenar la mezcla.</span></li>';
+  queue.forEach((id,k)=>{
+    const li=document.createElement('li');
+    li.innerHTML=`<img src="https://i.ytimg.com/vi/${id}/default.jpg" alt=""><span>Turno ${k+1}</span><button>Quitar</button>`;
+    li.querySelector('button').onclick=()=>{queue.splice(k,1);save()};
+    $('queue').append(li);
+  });
+}
+function add(id){
+  const a=D[active()],o=D[1-active()];
+  if(!a.ready||!o.ready)return toast('Espera un momento, los decks se están preparando');
+  if(!a.id){load(a,id);return toast('Listo en el deck '+a.n+'. Toca ▶')}
+  if(!timer&&pending===null&&!playing(o)&&!o.fresh&&!queue.length){
+    load(o,id);
+    if($('now').checked&&playing(a))go();else toast('Preparado en el deck '+o.n);
+  }else{queue.push(id);save();toast('Añadido a la lista de espera')}
+}
+function go(){
+  if(timer)return;
+  const t=D[1-active()];
+  if(!t.ready)return;
+  if(!t.fresh&&queue.length){load(t,queue.shift());save()}
+  if(!t.id)return toast('Añade otro video para mezclar');
+  apply();if(playing(t))return fadeTo(t.i);
+  pending=t.i;t.p.playVideo();
+  setTimeout(()=>{if(pending===t.i)toast('Toca ▶ en el video del deck '+t.n+' para iniciar la mezcla')},4000);
+}
+function state(d,s){
+  if(s===1){
+    d.fresh=false;apply();
+    if(pending===d.i){pending=null;fadeTo(d.i)}
+  }
+  const title=d.p.getVideoData().title;
+  if(title)d.q('.t').textContent=title;
+  d.el.classList.toggle('play',s===1);
+  d.q('.pp').textContent=s===1?'❚❚':'▶';
+  if(s===0&&d.i===active()&&$('auto').checked&&(queue.length||D[1-d.i].fresh))go();
+}
+window.onYouTubeIframeAPIReady=()=>D.forEach(d=>{
+  d.p=new YT.Player('yt'+d.n,{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0},events:{
+    onReady:()=>{d.ready=true;apply()},
+    onStateChange:e=>state(d,e.data),
+    onError:e=>{d.id=null;d.fresh=false;pending=null;d.q('.t').textContent='Video no disponible';toast(location.protocol==='file:'||e.data===153?'Publica la app en GitHub Pages: como archivo YouTube no funciona.':'Ese video no se pudo reproducir aquí. Prueba otro.')}
+  }});
+});
+D.forEach(d=>{
+  d.q('.pp').onclick=()=>{if(!d.id)return toast('Este deck está vacío');playing(d)?d.p.pauseVideo():d.p.playVideo()};
+  d.q('.cue').onclick=()=>d.id&&d.p.seekTo(0,true);
+  d.q('.vol').oninput=apply;
+  d.q('.seek').onchange=e=>d.id&&d.p.seekTo(d.p.getDuration()*e.target.value/1000,true);
+});
+setInterval(()=>D.forEach(d=>{
+  if(!d.ready||!d.id)return;
+  const c=d.p.getCurrentTime()||0,len=d.p.getDuration()||0;
+  d.q('.time').textContent=fmt(c)+' / '+fmt(len);
+  if(len&&document.activeElement!==d.q('.seek'))d.q('.seek').value=c/len*1000;
+  d.q('.meter i').style.width=playing(d)?d.out*(.7+Math.random()*.3)+'%':'0';
+  if($('auto').checked&&playing(d)&&d.i===active()&&!timer&&pending===null&&len>30&&len-c<=+$('fade').value+1&&(queue.length||D[1-d.i].fresh))go();
+}),250);
+
+$('x').oninput=e=>{stopFade();pending=null;x=e.target.value/1000;apply()};
+$('master').oninput=apply;
+$('fade').oninput=e=>$('fv').textContent=e.target.value+' s';
+$('go').onclick=go;
+$('add').onclick=()=>{
+  const v=$('url').value.trim(),m=v.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/)||v.match(/^([\w-]{11})$/);
+  if(!m)return toast('Pega un enlace de un video de YouTube');
+  add(m[1]);$('url').value='';
+};
+$('paste').onclick=async()=>{try{$('url').value=await navigator.clipboard.readText()}catch(e){toast('Mantén presionada la casilla y elige Pegar')}};
+$('search').onclick=()=>open('https://m.youtube.com','_blank');
+$('help').onclick=()=>$('guide').showModal();
+let lock;
+document.addEventListener('click',async()=>{try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch(e){}});
+$('warn').hidden=location.protocol!=='file:';
+save();
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
