@@ -64,10 +64,11 @@ button:active{transform:translateY(4px);box-shadow:inset 0 2px 6px #0008,0 0 14p
 input,textarea{box-shadow:inset 0 3px 8px #0009}
 input[type=range]{box-shadow:none}
 input[type=range]::-webkit-slider-thumb{box-shadow:0 3px 0 #555,0 0 10px var(--c,#ff3dc8)}
+input[type=checkbox]{min-height:0;width:20px;height:20px;flex:none;box-shadow:none;accent-color:#ff3dc8}
 </style>
 </head>
 <body>
-<header><div><h1>MixDeck DJ</h1><small>Versión 2.1</small></div><button id="help">Guía rápida</button></header>
+<header><div><h1>MixDeck DJ</h1><small>Versión 2.3</small></div><button id="help">Guía rápida</button></header>
 
 <div class="box" id="warn" hidden><b>Falta publicar la app.</b> Abierta como archivo, YouTube la bloquea (error 153). Súbela a GitHub Pages y abre el enlace que empieza con https.</div>
 
@@ -95,6 +96,7 @@ input[type=range]::-webkit-slider-thumb{box-shadow:0 3px 0 #555,0 0 10px var(--c
 
 <div id="deckB"></div>
 
+<button id="again" style="width:100%;margin-bottom:18px">Volver a cargar las listas completas</button>
 <div class="box"><b style="color:var(--a)">Lista A</b><ul id="L0"></ul></div>
 <div class="box"><b style="color:var(--b)">Lista B</b><ul id="L1"></ul></div>
 <small style="display:block;text-align:center">Wilson Cruz, Jefe Marketing &amp; Diseño Web</small>
@@ -104,6 +106,7 @@ input[type=range]::-webkit-slider-thumb{box-shadow:0 3px 0 #555,0 0 10px var(--c
   <ol>
     <li>Pega los enlaces o la playlist y elige lista A o B.</li>
     <li>Espera la revisión: los videos que fallan salen en rojo y no entran.</li>
+    <li>Para adelantar un tema, toca el ▶ junto a él en la lista.</li>
     <li>Toca ▶ en el deck A. La mezcla alterna sola entre A y B.</li>
     <li>Si un tema tiene silencio, reprodúcelo, y donde empieza la música toca Inicio. Queda guardado.</li>
     <li>Antes de la fiesta, deja las listas revisadas y prueba la mezcla.</li>
@@ -127,6 +130,8 @@ const read=(k,v)=>{try{return JSON.parse(localStorage[k])||v}catch(e){return v}}
 const lists=read('mixl',[[],[]]),marks=read('mixs',{});
 const startOf=id=>marks[id]??+$('skip').value;
 let tester,done;
+let all=read('mixall',null)||lists.map(L=>L.slice());
+const keep=()=>{try{localStorage.mixall=JSON.stringify(all)}catch(e){}};
 
 let toastT;
 function toast(m){$('toast').textContent=m;$('toast').style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.display='none',4000)}
@@ -161,11 +166,20 @@ function load(d,id,play){
   apply();
 }
 function save(){
-  try{localStorage.mixl=JSON.stringify(lists)}catch(e){}
+  try{localStorage.mixl=JSON.stringify(lists.map((L,i)=>D[i].fresh&&D[i].item?[D[i].item,...L]:L))}catch(e){}
   lists.forEach((L,i)=>{
     const u=$('L'+i);u.innerHTML=L.length?'':'<li><span>Sin temas en espera</span></li>';
-    L.forEach((v,k)=>{const li=row(v.id,v.t,'Quitar');li.querySelector('button').onclick=()=>{L.splice(k,1);save()};u.append(li)});
+    L.forEach((v,k)=>{const li=row(v.id,v.t,'Quitar');li.querySelector('button').onclick=()=>{const [q]=L.splice(k,1);all[i]=all[i].filter(a=>a.id!==q.id);keep();save()};const go1=document.createElement('button');go1.textContent='▶';go1.className='now';go1.setAttribute('aria-label','Reproducir ahora');go1.onclick=()=>playNow(i,k);li.insertBefore(go1,li.querySelector('button'));u.append(li)});
   });
+}
+function playNow(i,k){
+  if(timer||pending!==null)return toast('Espera a que termine la mezcla');
+  const sounding=playing(D[active()]),t=sounding?D[1-active()]:D[i];
+  if(!t.ready)return;
+  const [item]=lists[i].splice(k,1);
+  if(t.fresh&&t.item)lists[t.i].unshift(t.item);
+  if(!sounding){D[1-t.i].ready&&D[1-t.i].p.pauseVideo();x=t.i}else pending=t.i;
+  t.item=item;load(t,item.id,true);save();
 }
 function row(id,text,btn){
   const li=document.createElement('li');
@@ -175,7 +189,7 @@ function row(id,text,btn){
 function feed(i){
   const d=D[i];
   if(!d.ready||timer||pending!==null||d.fresh||playing(d)||!lists[i].length||(i===active()&&d.id&&d.p.getPlayerState()===2))return;
-  load(d,lists[i].shift().id);save();
+  d.item=lists[i].shift();load(d,d.item.id);save();
 }
 const check=id=>new Promise(res=>{
   const t=setTimeout(()=>done(false,'no respondió'),9000);
@@ -201,7 +215,7 @@ async function add(i){
     for(const id of ids){
       $('status').textContent=`Revisando ${ok+no+1} de ${ids.length}…`;
       const r=await check(id);
-      if(r.ok){ok++;lists[i].push({id,t:r.info||id});save();feed(i)}
+      if(r.ok){ok++;const it={id,t:r.info||id};lists[i].push(it);all[i].push(it);keep();save();feed(i)}
       else{no++;const li=row(id,'No se puede: '+r.info);li.style.color='#ff7a7a';$('bad').append(li)}
     }
     $('status').textContent=`${ok} listos en la lista ${'AB'[i]}. ${no} no se pueden reproducir aquí.`;
@@ -214,7 +228,7 @@ function go(){
   const t=D[1-active()];
   if(!t.ready)return;
   const L=lists[t.i].length?lists[t.i]:lists[1-t.i];
-  if(!t.fresh&&L.length){load(t,L.shift().id);save()}
+  if(!t.fresh&&L.length){t.item=L.shift();load(t,t.item.id);save()}
   if(!t.id)return toast('Añade otro video para mezclar');
   apply();if(playing(t))return fadeTo(t.i);
   pending=t.i;t.p.playVideo();
@@ -222,7 +236,7 @@ function go(){
 }
 function state(d,s){
   if(s===1){
-    d.fresh=false;apply();
+    d.fresh=false;apply();save();
     if(pending===d.i){pending=null;fadeTo(d.i)}
   }
   const title=d.p.getVideoData().title;
@@ -237,7 +251,7 @@ window.onYouTubeIframeAPIReady=()=>{
       onReady:()=>{d.ready=true;apply();feed(d.i)},
       onStateChange:e=>state(d,e.data),
       onError:e=>{
-        const was=pending===d.i;d.id=null;d.fresh=false;pending=null;d.q('.t').textContent='Video no disponible';
+        const was=pending===d.i;d.id=null;d.fresh=false;pending=null;save();d.q('.t').textContent='Video no disponible';
         toast('Un video falló en el deck '+d.n+', paso al siguiente');
         setTimeout(()=>{feed(d.i);if(was&&d.id)go()},500);
       }
@@ -273,6 +287,18 @@ $('x').oninput=e=>{stopFade();pending=null;x=e.target.value/1000;apply()};
 $('master').oninput=apply;
 $('fade').oninput=e=>$('fv').textContent=e.target.value+' s';
 $('go').onclick=go;
+$('again').onclick=()=>{
+  if(timer||pending!==null)return toast('Espera a que termine la mezcla');
+  D.forEach(d=>{if(!playing(d))d.fresh=false});
+  all.forEach((L,i)=>lists[i]=L.filter(v=>!D.some(d=>playing(d)&&d.id===v.id)));
+  save();feed(0);feed(1);toast('Listas cargadas de nuevo');
+};
+const opt=['skip','fade','master','auto','mini'],conf=read('mixc',{});
+opt.forEach(k=>{
+  const e=$(k),p=e.type==='checkbox'?'checked':'value';
+  if(k in conf)e[p]=conf[k];
+  e.addEventListener('change',()=>{conf[k]=e[p];try{localStorage.mixc=JSON.stringify(conf)}catch(x){}});
+});
 $('addA').onclick=()=>add(0);
 $('addB').onclick=()=>add(1);
 $('mini').onchange=e=>document.body.classList.toggle('mini',e.target.checked);
@@ -282,6 +308,8 @@ $('help').onclick=()=>$('guide').showModal();
 let lock;
 document.addEventListener('click',async()=>{try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch(e){}});
 $('warn').hidden=location.protocol!=='file:';
+$('fv').textContent=$('fade').value+' s';
+document.body.classList.toggle('mini',$('mini').checked);
 save();
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
