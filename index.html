@@ -42,18 +42,28 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 dialog{margin:auto;width:90%;max-width:420px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:16px;padding:18px;line-height:1.5}
 dialog ol{margin:10px 0 14px 18px}
 label{color:var(--mut);display:flex;gap:8px;align-items:center}
+textarea{width:100%;height:70px;font:inherit;color:var(--txt);background:#15171c;border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}
+.mini .screen{height:113px;width:200px;margin:8px auto}
+ul{list-style:none}ul li{display:flex;gap:8px;align-items:center;margin-top:8px}ul img{width:56px;border-radius:6px}ul span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#test{width:200px;height:113px;margin:8px auto}#test.off{position:absolute;left:-999px}
 </style>
 </head>
 <body>
-<header><div><h1>MixDeck DJ</h1><small>Versión 1.1</small></div><button id="help">Guía rápida</button></header>
+<header><div><h1>MixDeck DJ</h1><small>Versión 2.0</small></div><button id="help">Guía rápida</button></header>
 
 <div class="box" id="warn" hidden><b>Falta publicar la app.</b> Abierta como archivo, YouTube la bloquea (error 153). Súbela a GitHub Pages y abre el enlace que empieza con https.</div>
 
 <div class="box">
-  <div class="row"><input id="url" class="g" placeholder="Pega el enlace de YouTube" inputmode="url"><button id="paste">Pegar</button></div>
-  <div class="row" style="margin-top:8px"><button class="g" id="add">Añadir a la mezcla</button><button id="search">Buscar en YouTube</button></div>
+  <textarea id="url" placeholder="Pega uno o varios enlaces, o una playlist de YouTube"></textarea>
+  <div class="row"><button class="g" id="addA" style="color:var(--a)">A lista A</button><button class="g" id="addB" style="color:var(--b)">A lista B</button><button id="paste">Pegar</button></div>
+  <button id="search" style="width:100%;margin-top:8px">Buscar en YouTube</button>
+  <p id="status" role="status"></p>
+  <div id="test" class="off"><div id="ytT"></div></div>
+  <ul id="bad"></ul>
 </div>
 
+<label><input type="checkbox" id="mini"> Videos en miniatura</label>
+<div class="row"><small class="g">Saltar al inicio (segundos)</small><input type="number" id="skip" min="0" max="60" value="0" style="width:80px"></div>
 <div id="deckA"></div>
 
 <div class="mix">
@@ -62,24 +72,23 @@ label{color:var(--mut);display:flex;gap:8px;align-items:center}
   <button id="go">Fundir al otro deck</button>
   <div class="row"><small>Fundido</small><input type="range" id="fade" class="g" min="2" max="20" value="8"><b id="fv">8 s</b></div>
   <div class="row"><small>Volumen</small><input type="range" id="master" class="g" min="0" max="100" value="100"></div>
-  <label><input type="checkbox" id="now"> Fundir apenas añada un video</label>
   <label><input type="checkbox" id="auto" checked> Mezcla automática al final de cada tema</label>
 </div>
 
 <div id="deckB"></div>
 
-<div class="box"><b>Lista de espera</b><ul id="queue"></ul></div>
+<div class="box"><b style="color:var(--a)">Lista A</b><ul id="L0"></ul></div>
+<div class="box"><b style="color:var(--b)">Lista B</b><ul id="L1"></ul></div>
 <small style="display:block;text-align:center">Wilson Cruz, Jefe Marketing &amp; Diseño Web</small>
 
 <dialog id="guide">
   <b>Guía de inicio rápido</b>
   <ol>
-    <li>En YouTube, toca Compartir y Copiar enlace.</li>
-    <li>Aquí toca Pegar y luego Añadir a la mezcla.</li>
-    <li>Toca ▶ en el deck A.</li>
-    <li>Añade otro video: se prepara en el deck B.</li>
-    <li>Toca Fundir al otro deck.</li>
-    <li>Mantén la pantalla encendida y Brave al frente.</li>
+    <li>Pega los enlaces o la playlist y elige lista A o B.</li>
+    <li>Espera la revisión: los videos que fallan salen en rojo y no entran.</li>
+    <li>Toca ▶ en el deck A. La mezcla alterna sola entre A y B.</li>
+    <li>Si un tema tiene silencio, reprodúcelo, y donde empieza la música toca Inicio. Queda guardado.</li>
+    <li>Antes de la fiesta, deja las listas revisadas y prueba la mezcla.</li>
   </ol>
   <form method="dialog"><button style="width:100%">Entendido</button></form>
 </dialog>
@@ -92,11 +101,14 @@ const D=['A','B'].map((n,i)=>{
   el.innerHTML=`<div class="row"><div class="disc"></div><div class="g"><div class="t">Deck ${n} vacío</div><small class="time">0:00 / 0:00</small><div class="meter"><i></i></div></div></div>
   <div class="screen"><div id="yt${n}"></div></div>
   <input type="range" class="seek" min="0" max="1000" value="0" aria-label="Posición ${n}">
-  <div class="row"><button class="pp">▶</button><button class="cue" aria-label="Volver al inicio">⏮</button><small>Vol</small><input type="range" class="vol g" max="100" value="100" aria-label="Volumen ${n}"></div>`;
+  <div class="row"><button class="pp">▶</button><button class="mk">Inicio</button><button class="cue" aria-label="Volver al inicio">⏮</button><small>Vol</small><input type="range" class="vol g" max="100" value="100" aria-label="Volumen ${n}"></div>`;
   return {i,n,el,q:s=>el.querySelector(s),p:null,ready:false,id:null,fresh:false};
 });
 let x=0,timer=null,pending=null;
-let queue=[];try{queue=JSON.parse(localStorage.mixq||'[]')}catch(e){}
+const read=(k,v)=>{try{return JSON.parse(localStorage[k])||v}catch(e){return v}};
+const lists=read('mixl',[[],[]]),marks=read('mixs',{});
+const startOf=id=>marks[id]??+$('skip').value;
+let tester,done;
 
 let toastT;
 function toast(m){$('toast').textContent=m;$('toast').style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.display='none',4000)}
@@ -120,39 +132,71 @@ function fadeTo(i){
   timer=setInterval(()=>{
     const k=Math.min(1,(Date.now()-t0)/ms);
     x=from+(i-from)*k;apply();
-    if(k===1){stopFade();D[1-i].ready&&D[1-i].p.pauseVideo()}
+    if(k===1){stopFade();D[1-i].p.pauseVideo();D[1-i].fresh=false;feed(1-i)}
   },50);
 }
 function load(d,id,play){
   d.id=id;d.fresh=true;
   d.q('.t').textContent='Cargando…';
-  play?d.p.loadVideoById(id):d.p.cueVideoById(id);
+  const v={videoId:id,startSeconds:startOf(id)};
+  play?d.p.loadVideoById(v):d.p.cueVideoById(v);
   apply();
 }
 function save(){
-  try{localStorage.mixq=JSON.stringify(queue)}catch(e){}
-  $('queue').innerHTML=queue.length?'':'<li><span>Vacía. Añade videos para encadenar la mezcla.</span></li>';
-  queue.forEach((id,k)=>{
-    const li=document.createElement('li');
-    li.innerHTML=`<img src="https://i.ytimg.com/vi/${id}/default.jpg" alt=""><span>Turno ${k+1}</span><button>Quitar</button>`;
-    li.querySelector('button').onclick=()=>{queue.splice(k,1);save()};
-    $('queue').append(li);
+  try{localStorage.mixl=JSON.stringify(lists)}catch(e){}
+  lists.forEach((L,i)=>{
+    const u=$('L'+i);u.innerHTML=L.length?'':'<li><span>Sin temas en espera</span></li>';
+    L.forEach((v,k)=>{const li=row(v.id,v.t,'Quitar');li.querySelector('button').onclick=()=>{L.splice(k,1);save()};u.append(li)});
   });
 }
-function add(id){
-  const a=D[active()],o=D[1-active()];
-  if(!a.ready||!o.ready)return toast('Espera un momento, los decks se están preparando');
-  if(!a.id){load(a,id);return toast('Listo en el deck '+a.n+'. Toca ▶')}
-  if(!timer&&pending===null&&!playing(o)&&!o.fresh&&!queue.length){
-    load(o,id);
-    if($('now').checked&&playing(a))go();else toast('Preparado en el deck '+o.n);
-  }else{queue.push(id);save();toast('Añadido a la lista de espera')}
+function row(id,text,btn){
+  const li=document.createElement('li');
+  li.innerHTML=`<img src="https://i.ytimg.com/vi/${id}/default.jpg" alt=""><span></span>${btn?'<button>'+btn+'</button>':''}`;
+  li.querySelector('span').textContent=text;return li;
+}
+function feed(i){
+  const d=D[i];
+  if(!d.ready||timer||pending!==null||d.fresh||playing(d)||!lists[i].length||(i===active()&&d.id&&d.p.getPlayerState()===2))return;
+  load(d,lists[i].shift().id);save();
+}
+const check=id=>new Promise(res=>{
+  const t=setTimeout(()=>done(false,'no respondió'),9000);
+  done=(ok,info)=>{clearTimeout(t);done=null;tester.stopVideo();res({ok,info})};
+  tester.mute();tester.loadVideoById(id);
+});
+const playlist=list=>new Promise(res=>{
+  tester.cuePlaylist({listType:'playlist',list});
+  let n=0;const t=setInterval(()=>{const p=tester.getPlaylist();if((p&&p.length)||++n>20){clearInterval(t);res(p||[])}},400);
+});
+let busy=false;
+async function add(i){
+  if(busy)return toast('Espera a que termine la revisión');
+  if(!tester?.mute)return toast('YouTube aún se está cargando');
+  const v=$('url').value;
+  let ids=[...v.matchAll(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/g)].map(m=>m[1]);
+  const pl=v.match(/[?&]list=([\w-]+)/);
+  busy=true;$('test').className='';
+  if(pl&&ids.length<2){$('status').textContent='Leyendo la playlist…';const p=await playlist(pl[1]);if(p.length)ids=p}
+  if(!ids.length){$('status').textContent='No encontré videos en lo que pegaste.'}
+  else{
+    $('bad').innerHTML='';let ok=0,no=0;
+    for(const id of ids){
+      $('status').textContent=`Revisando ${ok+no+1} de ${ids.length}…`;
+      const r=await check(id);
+      if(r.ok){ok++;lists[i].push({id,t:r.info||id});save();feed(i)}
+      else{no++;const li=row(id,'No se puede: '+r.info);li.style.color='#ff7a7a';$('bad').append(li)}
+    }
+    $('status').textContent=`${ok} listos en la lista ${'AB'[i]}. ${no} no se pueden reproducir aquí.`;
+    $('url').value='';
+  }
+  busy=false;$('test').className='off';
 }
 function go(){
   if(timer)return;
   const t=D[1-active()];
   if(!t.ready)return;
-  if(!t.fresh&&queue.length){load(t,queue.shift());save()}
+  const L=lists[t.i].length?lists[t.i]:lists[1-t.i];
+  if(!t.fresh&&L.length){load(t,L.shift().id);save()}
   if(!t.id)return toast('Añade otro video para mezclar');
   apply();if(playing(t))return fadeTo(t.i);
   pending=t.i;t.p.playVideo();
@@ -167,18 +211,34 @@ function state(d,s){
   if(title)d.q('.t').textContent=title;
   d.el.classList.toggle('play',s===1);
   d.q('.pp').textContent=s===1?'❚❚':'▶';
-  if(s===0&&d.i===active()&&$('auto').checked&&(queue.length||D[1-d.i].fresh))go();
+  if(s===0&&d.i===active()&&$('auto').checked&&(lists[0].length||lists[1].length||D[1-d.i].fresh))go();
 }
-window.onYouTubeIframeAPIReady=()=>D.forEach(d=>{
-  d.p=new YT.Player('yt'+d.n,{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0},events:{
-    onReady:()=>{d.ready=true;apply()},
-    onStateChange:e=>state(d,e.data),
-    onError:e=>{d.id=null;d.fresh=false;pending=null;d.q('.t').textContent='Video no disponible';toast(location.protocol==='file:'||e.data===153?'Publica la app en GitHub Pages: como archivo YouTube no funciona.':'Ese video no se pudo reproducir aquí. Prueba otro.')}
+window.onYouTubeIframeAPIReady=()=>{
+  D.forEach(d=>{
+    d.p=new YT.Player('yt'+d.n,{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0},events:{
+      onReady:()=>{d.ready=true;apply();feed(d.i)},
+      onStateChange:e=>state(d,e.data),
+      onError:e=>{
+        const was=pending===d.i;d.id=null;d.fresh=false;pending=null;d.q('.t').textContent='Video no disponible';
+        toast('Un video falló en el deck '+d.n+', paso al siguiente');
+        setTimeout(()=>{feed(d.i);if(was&&d.id)go()},500);
+      }
+    }});
+  });
+  tester=new YT.Player('ytT',{width:'100%',height:'100%',playerVars:{playsinline:1},events:{
+    onStateChange:e=>{if(e.data===1&&done)done(true,tester.getVideoData().title)},
+    onError:e=>done&&done(false,e.data===101||e.data===150?'el dueño no permite usarlo fuera de YouTube':e.data===100?'borrado o privado':'error '+e.data)
   }});
-});
+};
 D.forEach(d=>{
   d.q('.pp').onclick=()=>{if(!d.id)return toast('Este deck está vacío');playing(d)?d.p.pauseVideo():d.p.playVideo()};
-  d.q('.cue').onclick=()=>d.id&&d.p.seekTo(0,true);
+  d.q('.cue').onclick=()=>d.id&&d.p.seekTo(startOf(d.id),true);
+  d.q('.mk').onclick=()=>{
+    if(!d.id)return;
+    marks[d.id]=Math.floor(d.p.getCurrentTime());
+    try{localStorage.mixs=JSON.stringify(marks)}catch(e){}
+    toast('Este tema empezará en '+fmt(marks[d.id]));
+  };
   d.q('.vol').oninput=apply;
   d.q('.seek').onchange=e=>d.id&&d.p.seekTo(d.p.getDuration()*e.target.value/1000,true);
 });
@@ -188,18 +248,16 @@ setInterval(()=>D.forEach(d=>{
   d.q('.time').textContent=fmt(c)+' / '+fmt(len);
   if(len&&document.activeElement!==d.q('.seek'))d.q('.seek').value=c/len*1000;
   d.q('.meter i').style.width=playing(d)?d.out*(.7+Math.random()*.3)+'%':'0';
-  if($('auto').checked&&playing(d)&&d.i===active()&&!timer&&pending===null&&len>30&&len-c<=+$('fade').value+1&&(queue.length||D[1-d.i].fresh))go();
+  if($('auto').checked&&playing(d)&&d.i===active()&&!timer&&pending===null&&len>30&&len-c<=+$('fade').value+1&&(lists[0].length||lists[1].length||D[1-d.i].fresh))go();
 }),250);
 
 $('x').oninput=e=>{stopFade();pending=null;x=e.target.value/1000;apply()};
 $('master').oninput=apply;
 $('fade').oninput=e=>$('fv').textContent=e.target.value+' s';
 $('go').onclick=go;
-$('add').onclick=()=>{
-  const v=$('url').value.trim(),m=v.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/)||v.match(/^([\w-]{11})$/);
-  if(!m)return toast('Pega un enlace de un video de YouTube');
-  add(m[1]);$('url').value='';
-};
+$('addA').onclick=()=>add(0);
+$('addB').onclick=()=>add(1);
+$('mini').onchange=e=>document.body.classList.toggle('mini',e.target.checked);
 $('paste').onclick=async()=>{try{$('url').value=await navigator.clipboard.readText()}catch(e){toast('Mantén presionada la casilla y elige Pegar')}};
 $('search').onclick=()=>open('https://m.youtube.com','_blank');
 $('help').onclick=()=>$('guide').showModal();
